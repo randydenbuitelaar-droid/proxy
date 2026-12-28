@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun RBClientApp() {
     var selected by remember { mutableStateOf("Combat") }
+
     val enabled = remember {
         mutableStateMapOf<String, Boolean>()
     }
@@ -81,9 +82,9 @@ fun RBClientApp() {
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color(0xFF350008),
-                            Color(0xFF160609),
-                            Black,
+                            Color(0xFF45000B),
+                            Color(0xFF25070D),
+                            Color(0xFF10090A),
                             Black
                         )
                     )
@@ -97,14 +98,15 @@ fun RBClientApp() {
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        "RB CLIENT",
+                        text = "RB CLIENT",
                         color = White,
-                        fontSize = 29.sp,
+                        fontSize = 30.sp,
                         fontWeight = FontWeight.Black,
                         letterSpacing = 2.sp
                     )
+
                     Text(
-                        "MINECRAFT BEDROCK",
+                        text = "MINECRAFT BEDROCK",
                         color = BrightRed,
                         fontSize = 10.sp,
                         letterSpacing = 3.sp
@@ -123,7 +125,7 @@ fun RBClientApp() {
                         )
                 ) {
                     Text(
-                        "V2.0",
+                        text = "V2.0",
                         color = BrightRed,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
@@ -159,14 +161,16 @@ fun RBClientApp() {
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "NETWORK STATUS",
+                            text = "VERBINDINGSSTATUS",
                             color = Grey,
                             fontSize = 10.sp,
                             letterSpacing = 1.5.sp
                         )
+
                         Spacer(Modifier.height(4.dp))
+
                         Text(
-                            "NOT CONNECTED",
+                            text = "NIET VERBONDEN",
                             color = White,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
@@ -174,7 +178,7 @@ fun RBClientApp() {
                     }
 
                     Text(
-                        "$activeCount ACTIVE",
+                        text = "$activeCount ACTIEF",
                         color = BrightRed,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
@@ -185,7 +189,7 @@ fun RBClientApp() {
             Spacer(Modifier.height(25.dp))
 
             Text(
-                "MODULES",
+                text = "MODULES",
                 color = White,
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold,
@@ -193,7 +197,7 @@ fun RBClientApp() {
             )
 
             Text(
-                "SELECT YOUR CATEGORY",
+                text = "KIES EEN CATEGORIE",
                 color = Grey,
                 fontSize = 9.sp,
                 letterSpacing = 1.5.sp
@@ -223,7 +227,7 @@ fun RBClientApp() {
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                category,
+                                text = category,
                                 color = if (isSelected) White
                                 else Grey,
                                 fontSize = 10.sp,
@@ -241,7 +245,7 @@ fun RBClientApp() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    selected.uppercase(),
+                    text = selected.uppercase(),
                     color = BrightRed,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -250,7 +254,7 @@ fun RBClientApp() {
                 )
 
                 Text(
-                    "${modules.size} MODULES",
+                    text = "${modules.size} MODULES",
                     color = Grey,
                     fontSize = 10.sp
                 )
@@ -297,7 +301,7 @@ fun RBClientApp() {
                         Spacer(Modifier.width(12.dp))
 
                         Text(
-                            module,
+                            text = module,
                             color = White,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
@@ -322,8 +326,8 @@ fun RBClientApp() {
             }
 
             Text(
-                "RB CLIENT  /  DEVELOPMENT BUILD",
-                color = Color(0xFF66565A),
+                text = "RB CLIENT  /  DEVELOPMENT BUILD",
+                color = Color(0xFF80666B),
                 fontSize = 9.sp,
                 letterSpacing = 1.5.sp,
                 modifier = Modifier
