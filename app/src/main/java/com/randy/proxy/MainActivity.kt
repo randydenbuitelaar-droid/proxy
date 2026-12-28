@@ -12,18 +12,20 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Background = Color(0xFF090909)
-private val SurfaceDark = Color(0xFF151515)
-private val SurfaceLight = Color(0xFF202020)
+private val Black = Color(0xFF080808)
+private val Dark = Color(0xFF151111)
+private val Red = Color(0xFFB00020)
+private val BrightRed = Color(0xFFFF3030)
+private val Grey = Color(0xFF929292)
 private val White = Color(0xFFF5F5F5)
-private val Grey = Color(0xFF858585)
 
-private val moduleCategories = linkedMapOf(
+private val categories = linkedMapOf(
     "Combat" to listOf(
         "MultiKillAura", "AimAssist", "AutoWeapon",
         "AutoTotem", "Velocity", "NoKnockback",
@@ -33,11 +35,12 @@ private val moduleCategories = linkedMapOf(
         "Fly", "AutoSprint", "Jesus", "Speed",
         "Step", "Spider", "AirJump", "Phase", "NoFall"
     ),
-    "ESP & Finder" to listOf(
+    "ESP" to listOf(
         "Player ESP", "Item ESP", "Ore ESP",
         "Storage ESP", "Mob ESP", "Tracers",
         "BaseFinder", "ChestFinder", "BlockFinder",
-        "PlayerFinder", "Radar", "Nametags", "Chunk Borders"
+        "PlayerFinder", "Radar", "Nametags",
+        "Chunk Borders"
     ),
     "Utility" to listOf(
         "Freecam", "AutoMiner", "Scaffold",
@@ -57,27 +60,37 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun RBClientApp() {
-    var selectedCategory by remember { mutableStateOf("Combat") }
-    val enabledModules = remember {
+    var selected by remember { mutableStateOf("Combat") }
+    val enabled = remember {
         mutableStateMapOf<String, Boolean>()
     }
 
+    val modules = categories[selected] ?: emptyList()
+    val activeCount = enabled.values.count { it }
+
     MaterialTheme(
         colorScheme = darkColorScheme(
-            background = Background,
-            surface = SurfaceDark,
-            primary = White,
-            onBackground = White,
-            onSurface = White
+            background = Black,
+            surface = Dark,
+            primary = BrightRed
         )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Background)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0xFF350008),
+                            Color(0xFF160609),
+                            Black,
+                            Black
+                        )
+                    )
+                )
                 .padding(horizontal = 18.dp)
         ) {
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(28.dp))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically
@@ -86,27 +99,33 @@ fun RBClientApp() {
                     Text(
                         "RB CLIENT",
                         color = White,
-                        fontSize = 27.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 29.sp,
+                        fontWeight = FontWeight.Black,
                         letterSpacing = 2.sp
                     )
                     Text(
-                        "BEDROCK EDITION",
-                        color = Grey,
+                        "MINECRAFT BEDROCK",
+                        color = BrightRed,
                         fontSize = 10.sp,
-                        letterSpacing = 2.sp
+                        letterSpacing = 3.sp
                     )
                 }
 
                 Box(
                     modifier = Modifier
-                        .background(SurfaceLight, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                        .background(
+                            Color(0xFF380A10),
+                            RoundedCornerShape(9.dp)
+                        )
+                        .padding(
+                            horizontal = 13.dp,
+                            vertical = 9.dp
+                        )
                 ) {
                     Text(
-                        "V1.0",
-                        color = Grey,
-                        fontSize = 11.sp,
+                        "V2.0",
+                        color = BrightRed,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -116,87 +135,97 @@ fun RBClientApp() {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(15.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = SurfaceDark
+                    containerColor = Color(0xFF171113)
                 )
             ) {
-                Column(Modifier.padding(17.dp)) {
-                    Text(
-                        "NETWORK STATUS",
-                        color = Grey,
-                        fontSize = 10.sp,
-                        letterSpacing = 1.5.sp
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier
+                            .size(9.dp)
+                            .background(
+                                Grey,
+                                RoundedCornerShape(50)
+                            )
                     )
 
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.width(10.dp))
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier
-                                .size(7.dp)
-                                .background(
-                                    Color(0xFF777777),
-                                    RoundedCornerShape(50)
-                                )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "NETWORK STATUS",
+                            color = Grey,
+                            fontSize = 10.sp,
+                            letterSpacing = 1.5.sp
                         )
-                        Spacer(Modifier.width(9.dp))
+                        Spacer(Modifier.height(4.dp))
                         Text(
                             "NOT CONNECTED",
                             color = White,
                             fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Bold
                         )
                     }
 
-                    Spacer(Modifier.height(5.dp))
-
                     Text(
-                        "Proxy connection not configured",
-                        color = Grey,
-                        fontSize = 11.sp
+                        "$activeCount ACTIVE",
+                        color = BrightRed,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(25.dp))
 
             Text(
                 "MODULES",
                 color = White,
-                fontSize = 17.sp,
+                fontSize = 19.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp
+                letterSpacing = 1.5.sp
             )
 
-            Spacer(Modifier.height(13.dp))
+            Text(
+                "SELECT YOUR CATEGORY",
+                color = Grey,
+                fontSize = 9.sp,
+                letterSpacing = 1.5.sp
+            )
+
+            Spacer(Modifier.height(15.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                moduleCategories.keys.forEach { category ->
-                    val selected = selectedCategory == category
+                categories.keys.forEach { category ->
+                    val isSelected = selected == category
 
                     Surface(
-                        onClick = { selectedCategory = category },
+                        onClick = { selected = category },
+                        modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(9.dp),
-                        color = if (selected) White else SurfaceDark,
-                        modifier = Modifier.weight(1f)
+                        color = if (isSelected) Red
+                        else Color(0xFF1B1517)
                     ) {
                         Box(
                             modifier = Modifier.padding(
-                                horizontal = 3.dp,
-                                vertical = 11.dp
+                                vertical = 12.dp,
+                                horizontal = 2.dp
                             ),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = when (category) {
-                                    "ESP & Finder" -> "ESP"
-                                    else -> category
-                                },
-                                color = if (selected) Background else Grey,
+                                category,
+                                color = if (isSelected) White
+                                else Grey,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -205,21 +234,21 @@ fun RBClientApp() {
                 }
             }
 
-            Spacer(Modifier.height(15.dp))
-
-            val modules = moduleCategories[selectedCategory] ?: emptyList()
+            Spacer(Modifier.height(19.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    selectedCategory.uppercase(),
-                    color = Grey,
-                    fontSize = 10.sp,
+                    selected.uppercase(),
+                    color = BrightRed,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
                     letterSpacing = 1.5.sp,
                     modifier = Modifier.weight(1f)
                 )
+
                 Text(
                     "${modules.size} MODULES",
                     color = Grey,
@@ -227,7 +256,7 @@ fun RBClientApp() {
                 )
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
 
             LazyColumn(
                 modifier = Modifier.weight(1f),
@@ -235,62 +264,72 @@ fun RBClientApp() {
                 contentPadding = PaddingValues(bottom = 20.dp)
             ) {
                 items(modules) { module ->
-                    ModuleRow(
-                        name = module,
-                        enabled = enabledModules[module] ?: false,
-                        onToggle = {
-                            enabledModules[module] = it
-                        }
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        Color(0xFF211416),
+                                        Color(0xFF151112)
+                                    )
+                                ),
+                                RoundedCornerShape(11.dp)
+                            )
+                            .padding(
+                                horizontal = 15.dp,
+                                vertical = 9.dp
+                            ),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier
+                                .width(3.dp)
+                                .height(25.dp)
+                                .background(
+                                    if (enabled[module] == true)
+                                        BrightRed
+                                    else Color(0xFF403033),
+                                    RoundedCornerShape(5.dp)
+                                )
+                        )
+
+                        Spacer(Modifier.width(12.dp))
+
+                        Text(
+                            module,
+                            color = White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        Switch(
+                            checked = enabled[module] ?: false,
+                            onCheckedChange = {
+                                enabled[module] = it
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = White,
+                                checkedTrackColor = Red,
+                                uncheckedThumbColor = Grey,
+                                uncheckedTrackColor = Color(0xFF30282A),
+                                uncheckedBorderColor = Color(0xFF514347)
+                            )
+                        )
+                    }
                 }
             }
 
             Text(
-                "RB CLIENT  •  DEVELOPMENT BUILD",
-                color = Color(0xFF555555),
+                "RB CLIENT  /  DEVELOPMENT BUILD",
+                color = Color(0xFF66565A),
                 fontSize = 9.sp,
+                letterSpacing = 1.5.sp,
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
-                    .padding(bottom = 12.dp)
+                    .padding(bottom = 13.dp)
             )
         }
-    }
-}
-
-@Composable
-fun ModuleRow(
-    name: String,
-    enabled: Boolean,
-    onToggle: (Boolean) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                SurfaceDark,
-                RoundedCornerShape(12.dp)
-            )
-            .padding(horizontal = 15.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = name,
-            color = White,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.weight(1f)
-        )
-
-        Switch(
-            checked = enabled,
-            onCheckedChange = onToggle,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Background,
-                checkedTrackColor = White,
-                uncheckedThumbColor = Grey,
-                uncheckedTrackColor = Color(0xFF303030),
-                uncheckedBorderColor = Color(0xFF454545)
-            )
-        )
     }
 }
