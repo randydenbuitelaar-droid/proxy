@@ -1,9 +1,9 @@
-
 package com.randy.proxy
 
 import android.os.Bundle
 import android.content.Context
-import android.net.wifi.WifiManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.DatagramPacket
 import java.net.DatagramSocket
+import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
@@ -108,7 +109,7 @@ fun RBClientScanner() {
             )
 
             Text(
-                "ZOEK NAAR BEDROCK-APPARATEN OP JE WIFI",
+                "LOKALE NETWERKVERBINDING",
                 color = Grey,
                 fontSize = 10.sp
             )
@@ -122,9 +123,7 @@ fun RBClientScanner() {
                     containerColor = Color(0xFF171113)
                 )
             ) {
-                Column(
-                    modifier = Modifier.padding(18.dp)
-                ) {
+                Column(Modifier.padding(18.dp)) {
                     Text(
                         "SCANSTATUS",
                         color = Grey,
@@ -147,8 +146,8 @@ fun RBClientScanner() {
             Button(
                 onClick = {
                     scanning = true
-                    status = "NETWERK WORDT GESCAND..."
-                    result = "Zoeken naar Minecraft Bedrock..."
+                    status = "NETWERK WORDT GECONTROLEERD..."
+                    result = "Bezig met zoeken..."
 
                     scope.launch {
                         result = scanNetwork(context)
@@ -204,9 +203,7 @@ fun RBClientScanner() {
                 "RB CLIENT / NETWORK DEVELOPMENT",
                 color = Grey,
                 fontSize = 9.sp,
-                modifier = Modifier.align(
-                    Alignment.CenterHorizontally
-                )
+                modifier = Modifier.align(Alignment.CenterHorizontally)
             )
         }
     }
@@ -215,47 +212,55 @@ fun RBClientScanner() {
 private suspend fun scanNetwork(context: Context): String =
     withContext(Dispatchers.IO) {
         try {
-            val wifi = context.applicationContext
-                .getSystemService(Context.WIFI_SERVICE) as WifiManager
+            val cm = context.getSystemService(
+                Context.CONNECTIVITY_SERVICE
+            ) as ConnectivityManager
 
-            @Suppress("DEPRECATION")
-            val dhcp = wifi.dhcpInfo
+            val network = cm.activeNetwork
+                ?: return@withContext "Geen actief netwerk gevonden."
 
-            val ip = dhcp.ipAddress
-            val mask = dhcp.netmask
+            val capabilities = cm.getNetworkCapabilities(network)
 
-            if (ip == 0 || mask == 0) {
-                return@withContext "Geen wifi-verbinding gevonden. Verbind je telefoon met wifi."
+            if (capabilities?.hasTransport(
+                    NetworkCapabilities.TRANSPORT_WIFI
+                ) != true
+            ) {
+                return@withContext "Wifi niet gevonden. Controleer je verbinding."
             }
 
-            val broadcastIp = (ip and mask) or mask.inv()
+            val properties = cm.getLinkProperties(network)
+                ?: return@withContext "Kan wifi-gegevens niet lezen."
 
-            val broadcast = InetAddress.getByAddress(
-                byteArrayOf(
-                    (broadcastIp and 0xff).toByte(),
-                    (broadcastIp shr 8 and 0xff).toByte(),
-                    (broadcastIp shr 16 and 0xff).toByte(),
-                    (broadcastIp shr 24 and 0xff).toByte()
-                )
-            )
+            val link = properties.linkAddresses.firstOrNull {
+                it.address is Inet4Address
+            } ?: return@withContext "Geen IPv4-adres gevonden."
+
+            val address = link.address as Inet4Address
+            val bytes = address.address
+            val prefix = link.prefixLength
+
+            val broadcastBytes = ByteArray(4)
+
+            for (i in 0..3) {
+                val bits = (prefix - i * 8).coerceIn(0, 8)
+                val mask = if (bits == 0) 0
+                    else (0xFF shl (8 - bits)) and 0xFF
+
+                val value = bytes[i].toInt() and 0xFF
+
+                broadcastBytes[i] = (
+                    (value and mask) or (mask.inv() and 0xFF)
+                ).toByte()
+            }
+
+            val broadcast = InetAddress.getByAddress(broadcastBytes)
 
             val magic = byteArrayOf(
-                0x00,
-                0xFF.toByte(),
-                0xFF.toByte(),
-                0x00,
-                0xFE.toByte(),
-                0xFE.toByte(),
-                0xFE.toByte(),
-                0xFE.toByte(),
-                0xFD.toByte(),
-                0xFD.toByte(),
-                0xFD.toByte(),
-                0xFD.toByte(),
-                0x12,
-                0x34,
-                0x56,
-                0x78
+                0x00, 0xFF.toByte(), 0xFF.toByte(), 0x00,
+                0xFE.toByte(), 0xFE.toByte(), 0xFE.toByte(),
+                0xFE.toByte(), 0xFD.toByte(), 0xFD.toByte(),
+                0xFD.toByte(), 0xFD.toByte(),
+                0x12, 0x34, 0x56, 0x78
             )
 
             val ping = ByteBuffer.allocate(33)
@@ -265,50 +270,36 @@ private suspend fun scanNetwork(context: Context): String =
                 .putLong(System.nanoTime())
                 .array()
 
+            val ipText = address.hostAddress
+
             DatagramSocket().use { socket ->
                 socket.broadcast = true
                 socket.soTimeout = 2500
 
-                val packet = DatagramPacket(
-                    ping,
-                    ping.size,
-                    broadcast,
-                    19132
+                socket.send(
+                    DatagramPacket(
+                        ping,
+                        ping.size,
+                        broadcast,
+                        19132
+                    )
                 )
-
-                socket.send(packet)
 
                 val buffer = ByteArray(2048)
-                val response = DatagramPacket(
-                    buffer,
-                    buffer.size
-                )
+                val response = DatagramPacket(buffer, buffer.size)
 
                 try {
                     socket.receive(response)
 
-                    if (response.length > 0 &&
-                        response.data[0] == 0x1c.toByte()
-                    ) {
-                        return@withContext (
-                            "BEDROCK-RESPONS GEVONDEN!\n" +
-                            "IP-adres: ${response.address.hostAddress}\n" +
-                            "UDP-poort: ${response.port}"
-                        )
-                    }
-
-                    return@withContext (
-                        "Een apparaat reageerde op UDP.\n" +
-                        "IP-adres: ${response.address.hostAddress}\n" +
-                        "Bedrock-server nog niet bevestigd."
-                    )
+                    "UDP-APPARAAT GEVONDEN\n" +
+                    "Telefoon-IP: $ipText\n" +
+                    "Antwoord-IP: ${response.address.hostAddress}\n" +
+                    "Poort: ${response.port}"
 
                 } catch (_: SocketTimeoutException) {
-                    return@withContext (
-                        "Geen Bedrock-respons ontvangen.\n\n" +
-                        "Controleer of je PS5 en telefoon op hetzelfde wifi-netwerk zitten, " +
-                        "en of je Minecraft-wereld openstaat."
-                    )
+                    "WIFI VERBONDEN!\n" +
+                    "Telefoon-IP: $ipText\n\n" +
+                    "Geen Bedrock-respons ontvangen op UDP 19132."
                 }
             }
 
