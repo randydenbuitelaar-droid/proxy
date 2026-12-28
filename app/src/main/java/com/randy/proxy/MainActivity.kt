@@ -1,12 +1,12 @@
 package com.randy.proxy
 
 import android.os.Bundle
+import android.content.Context
+import android.net.wifi.WifiManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -17,63 +17,47 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.nio.ByteBuffer
+import kotlin.concurrent.thread
 
 private val Black = Color(0xFF080808)
-private val Dark = Color(0xFF151111)
 private val Red = Color(0xFFB00020)
 private val BrightRed = Color(0xFFFF3030)
-private val Grey = Color(0xFF929292)
 private val White = Color(0xFFF5F5F5)
-
-private val categories = linkedMapOf(
-    "Combat" to listOf(
-        "MultiKillAura", "AimAssist", "AutoWeapon",
-        "AutoTotem", "Velocity", "NoKnockback",
-        "Hitbox Viewer", "Target HUD"
-    ),
-    "Movement" to listOf(
-        "Fly", "AutoSprint", "Jesus", "Speed",
-        "Step", "Spider", "AirJump", "Phase", "NoFall"
-    ),
-    "ESP" to listOf(
-        "Player ESP", "Item ESP", "Ore ESP",
-        "Storage ESP", "Mob ESP", "Tracers",
-        "BaseFinder", "ChestFinder", "BlockFinder",
-        "PlayerFinder", "Radar", "Nametags",
-        "Chunk Borders"
-    ),
-    "Utility" to listOf(
-        "Freecam", "AutoMiner", "Scaffold",
-        "FastBreak", "AutoTool", "Inventory Manager",
-        "Waypoints", "Coordinates HUD", "Death Coordinates"
-    )
-)
+private val Grey = Color(0xFF929292)
 
 class MainActivity : ComponentActivity() {
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         setContent {
-            RBClientApp()
+            RBClientScanner()
         }
     }
 }
 
 @Composable
-fun RBClientApp() {
-    var selected by remember { mutableStateOf("Combat") }
-
-    val enabled = remember {
-        mutableStateMapOf<String, Boolean>()
+fun RBClientScanner() {
+    var status by remember {
+        mutableStateOf("KLAAR OM TE SCANNEN")
     }
 
-    val modules = categories[selected] ?: emptyList()
-    val activeCount = enabled.values.count { it }
+    var result by remember {
+        mutableStateOf("Nog geen apparaten gevonden")
+    }
+
+    var scanning by remember {
+        mutableStateOf(false)
+    }
 
     MaterialTheme(
         colorScheme = darkColorScheme(
-            background = Black,
-            surface = Dark,
-            primary = BrightRed
+            primary = BrightRed,
+            background = Black
         )
     ) {
         Column(
@@ -81,259 +65,241 @@ fun RBClientApp() {
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(
+                        listOf(
                             Color(0xFF45000B),
-                            Color(0xFF25070D),
-                            Color(0xFF10090A),
+                            Color(0xFF180609),
                             Black
                         )
                     )
                 )
-                .padding(horizontal = 18.dp)
+                .padding(22.dp)
         ) {
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(25.dp))
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically
+            Text(
+                "RB CLIENT",
+                color = White,
+                fontSize = 31.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 2.sp
+            )
+
+            Text(
+                "MINECRAFT BEDROCK",
+                color = BrightRed,
+                fontSize = 11.sp,
+                letterSpacing = 3.sp
+            )
+
+            Spacer(Modifier.height(35.dp))
+
+            Text(
+                "NETWORK SCANNER",
+                color = White,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Text(
+                "ZOEK NAAR BEDROCK-APPARATEN OP JE WIFI",
+                color = Grey,
+                fontSize = 10.sp
+            )
+
+            Spacer(Modifier.height(25.dp))
+
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = Color(0xFF171113)
+                ),
+                shape = RoundedCornerShape(15.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "RB CLIENT",
-                        color = White,
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 2.sp
-                    )
-
-                    Text(
-                        text = "MINECRAFT BEDROCK",
-                        color = BrightRed,
-                        fontSize = 10.sp,
-                        letterSpacing = 3.sp
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .background(
-                            Color(0xFF380A10),
-                            RoundedCornerShape(9.dp)
-                        )
-                        .padding(
-                            horizontal = 13.dp,
-                            vertical = 9.dp
-                        )
+                Column(
+                    modifier = Modifier.padding(18.dp)
                 ) {
                     Text(
-                        text = "V2.0",
+                        "SCANSTATUS",
+                        color = Grey,
+                        fontSize = 11.sp
+                    )
+
+                    Spacer(Modifier.height(8.dp))
+
+                    Text(
+                        status,
                         color = BrightRed,
-                        fontSize = 12.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
             }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(20.dp))
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(15.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = Color(0xFF171113)
-                )
+            Button(
+                onClick = {
+                    scanning = true
+                    status = "NETWERK WORDT GESCAND..."
+                    result = "Bezig met zoeken..."
+
+                    scanNetwork(
+                        context = androidx.compose.ui.platform.LocalContext.current,
+                        onResult = {
+                            result = it
+                            status = "SCAN VOLTOOID"
+                            scanning = false
+                        }
+                    )
+                },
+                enabled = !scanning,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(55.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Red
+                ),
+                shape = RoundedCornerShape(12.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        Modifier
-                            .size(9.dp)
-                            .background(
-                                Grey,
-                                RoundedCornerShape(50)
-                            )
-                    )
-
-                    Spacer(Modifier.width(10.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "VERBINDINGSSTATUS",
-                            color = Grey,
-                            fontSize = 10.sp,
-                            letterSpacing = 1.5.sp
-                        )
-
-                        Spacer(Modifier.height(4.dp))
-
-                        Text(
-                            text = "NIET VERBONDEN",
-                            color = White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    Text(
-                        text = "$activeCount ACTIEF",
-                        color = BrightRed,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                Text(
+                    if (scanning) "SCANNEN..."
+                    else "SCAN NETWORK",
+                    fontWeight = FontWeight.Bold
+                )
             }
 
             Spacer(Modifier.height(25.dp))
 
             Text(
-                text = "MODULES",
+                "SCANRESULTAAT",
                 color = White,
-                fontSize = 19.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 1.5.sp
+                fontSize = 15.sp
             )
-
-            Text(
-                text = "KIES EEN CATEGORIE",
-                color = Grey,
-                fontSize = 9.sp,
-                letterSpacing = 1.5.sp
-            )
-
-            Spacer(Modifier.height(15.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                categories.keys.forEach { category ->
-                    val isSelected = selected == category
-
-                    Surface(
-                        onClick = { selected = category },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(9.dp),
-                        color = if (isSelected) Red
-                        else Color(0xFF1B1517)
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(
-                                vertical = 12.dp,
-                                horizontal = 2.dp
-                            ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = category,
-                                color = if (isSelected) White
-                                else Grey,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(19.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = selected.uppercase(),
-                    color = BrightRed,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.5.sp,
-                    modifier = Modifier.weight(1f)
-                )
-
-                Text(
-                    text = "${modules.size} MODULES",
-                    color = Grey,
-                    fontSize = 10.sp
-                )
-            }
 
             Spacer(Modifier.height(10.dp))
 
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 20.dp)
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = Color(0xFF171113)
+                ),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                items(modules) { module ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        Color(0xFF211416),
-                                        Color(0xFF151112)
-                                    )
-                                ),
-                                RoundedCornerShape(11.dp)
+                Text(
+                    result,
+                    color = White,
+                    modifier = Modifier.padding(18.dp),
+                    fontSize = 13.sp
+                )
+            }
+
+            Spacer(Modifier.weight(1f))
+
+            Text(
+                "RB CLIENT / NETWORK DEVELOPMENT",
+                color = Grey,
+                fontSize = 9.sp,
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            )
+        }
+    }
+}
+
+private fun scanNetwork(
+    context: Context,
+    onResult: (String) -> Unit
+) {
+    thread {
+        val found = mutableSetOf<String>()
+
+        try {
+            val wifi = context.applicationContext
+                .getSystemService(Context.WIFI_SERVICE) as WifiManager
+
+            val ip = wifi.connectionInfo.ipAddress
+
+            if (ip == 0) {
+                onResult("Geen wifi-verbinding gevonden.")
+                return@thread
+            }
+
+            val localIp = InetAddress.getByAddress(
+                byteArrayOf(
+                    (ip and 0xff).toByte(),
+                    (ip shr 8 and 0xff).toByte(),
+                    (ip shr 16 and 0xff).toByte(),
+                    (ip shr 24 and 0xff).toByte()
+                )
+            )
+
+            val parts = localIp.hostAddress!!.split(".")
+            val broadcast = InetAddress.getByName(
+                "${parts[0]}.${parts[1]}.${parts[2]}.255"
+            )
+
+            val magic = byteArrayOf(
+                0x00, 0xFF.toByte(), 0xFF.toByte(), 0x00,
+                0xFE.toByte(), 0xFE.toByte(), 0xFE.toByte(),
+                0xFE.toByte(), 0xFD.toByte(), 0xFD.toByte(),
+                0xFD.toByte(), 0xFD.toByte(),
+                0x12, 0x34, 0x56, 0x78
+            )
+
+            val ping = ByteBuffer.allocate(33)
+                .put(0x01)
+                .putLong(System.currentTimeMillis())
+                .put(magic)
+                .putLong(System.nanoTime())
+                .array()
+
+            DatagramSocket().use { socket ->
+                socket.broadcast = true
+                socket.soTimeout = 700
+
+                for (port in listOf(19132, 19133)) {
+                    val packet = DatagramPacket(
+                        ping,
+                        ping.size,
+                        broadcast,
+                        port
+                    )
+
+                    socket.send(packet)
+
+                    val buffer = ByteArray(2048)
+                    val response = DatagramPacket(
+                        buffer,
+                        buffer.size
+                    )
+
+                    try {
+                        socket.receive(response)
+
+                        if (response.length > 0) {
+                            found.add(
+                                "${response.address.hostAddress} reageert op UDP $port"
                             )
-                            .padding(
-                                horizontal = 15.dp,
-                                vertical = 9.dp
-                            ),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            Modifier
-                                .width(3.dp)
-                                .height(25.dp)
-                                .background(
-                                    if (enabled[module] == true)
-                                        BrightRed
-                                    else Color(0xFF403033),
-                                    RoundedCornerShape(5.dp)
-                                )
-                        )
-
-                        Spacer(Modifier.width(12.dp))
-
-                        Text(
-                            text = module,
-                            color = White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        Switch(
-                            checked = enabled[module] ?: false,
-                            onCheckedChange = {
-                                enabled[module] = it
-                            },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = White,
-                                checkedTrackColor = Red,
-                                uncheckedThumbColor = Grey,
-                                uncheckedTrackColor = Color(0xFF30282A),
-                                uncheckedBorderColor = Color(0xFF514347)
-                            )
-                        )
+                        }
+                    } catch (_: Exception) {
                     }
                 }
             }
 
-            Text(
-                text = "RB CLIENT  /  DEVELOPMENT BUILD",
-                color = Color(0xFF80666B),
-                fontSize = 9.sp,
-                letterSpacing = 1.5.sp,
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .padding(bottom = 13.dp)
-            )
+            val message = if (found.isEmpty()) {
+                "Geen Bedrock-respons gevonden. Controleer of je PS5 en telefoon op hetzelfde wifi-netwerk zitten."
+            } else {
+                found.joinToString("\n")
+            }
+
+            runOnUiThread {
+                onResult(message)
+            }
+
+        } catch (e: Exception) {
+            runOnUiThread {
+                onResult("Scannerfout: ${e.message}")
+            }
         }
     }
 }
