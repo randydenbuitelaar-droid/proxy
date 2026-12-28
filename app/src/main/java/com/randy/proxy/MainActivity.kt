@@ -14,14 +14,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
-import java.nio.ByteBuffer
-import kotlin.concurrent.thread
 
 private val Black = Color(0xFF080808)
 private val Red = Color(0xFFB00020)
@@ -30,36 +32,22 @@ private val White = Color(0xFFF5F5F5)
 private val Grey = Color(0xFF929292)
 
 class MainActivity : ComponentActivity() {
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        setContent {
-            RBClientScanner()
-        }
+        setContent { RBClientScanner() }
     }
 }
 
 @Composable
 fun RBClientScanner() {
-    var status by remember {
-        mutableStateOf("KLAAR OM TE SCANNEN")
-    }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
-    var result by remember {
-        mutableStateOf("Nog geen apparaten gevonden")
-    }
+    var status by remember { mutableStateOf("KLAAR OM TE SCANNEN") }
+    var result by remember { mutableStateOf("Nog geen apparaten gevonden") }
+    var scanning by remember { mutableStateOf(false) }
 
-    var scanning by remember {
-        mutableStateOf(false)
-    }
-
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = BrightRed,
-            background = Black
-        )
-    ) {
+    MaterialTheme(colorScheme = darkColorScheme(primary = BrightRed)) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -101,7 +89,7 @@ fun RBClientScanner() {
             )
 
             Text(
-                "ZOEK NAAR BEDROCK-APPARATEN OP JE WIFI",
+                "ZOEK NAAR APPARATEN OP JE WIFI",
                 color = Grey,
                 fontSize = 10.sp
             )
@@ -115,17 +103,9 @@ fun RBClientScanner() {
                 shape = RoundedCornerShape(15.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier.padding(18.dp)
-                ) {
-                    Text(
-                        "SCANSTATUS",
-                        color = Grey,
-                        fontSize = 11.sp
-                    )
-
+                Column(Modifier.padding(18.dp)) {
+                    Text("SCANSTATUS", color = Grey, fontSize = 11.sp)
                     Spacer(Modifier.height(8.dp))
-
                     Text(
                         status,
                         color = BrightRed,
@@ -143,14 +123,11 @@ fun RBClientScanner() {
                     status = "NETWERK WORDT GESCAND..."
                     result = "Bezig met zoeken..."
 
-                    scanNetwork(
-                        context = androidx.compose.ui.platform.LocalContext.current,
-                        onResult = {
-                            result = it
-                            status = "SCAN VOLTOOID"
-                            scanning = false
-                        }
-                    )
+                    scope.launch {
+                        result = scanNetwork(context)
+                        status = "SCAN VOLTOOID"
+                        scanning = false
+                    }
                 },
                 enabled = !scanning,
                 modifier = Modifier
@@ -162,8 +139,7 @@ fun RBClientScanner() {
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Text(
-                    if (scanning) "SCANNEN..."
-                    else "SCAN NETWORK",
+                    if (scanning) "SCANNEN..." else "SCAN NETWORK",
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -206,22 +182,17 @@ fun RBClientScanner() {
     }
 }
 
-private fun scanNetwork(
-    context: Context,
-    onResult: (String) -> Unit
-) {
-    thread {
-        val found = mutableSetOf<String>()
-
+private suspend fun scanNetwork(context: Context): String =
+    withContext(Dispatchers.IO) {
         try {
             val wifi = context.applicationContext
                 .getSystemService(Context.WIFI_SERVICE) as WifiManager
 
+            @Suppress("DEPRECATION")
             val ip = wifi.connectionInfo.ipAddress
 
             if (ip == 0) {
-                onResult("Geen wifi-verbinding gevonden.")
-                return@thread
+                return@withContext "Geen wifi-verbinding gevonden."
             }
 
             val localIp = InetAddress.getByAddress(
@@ -238,68 +209,40 @@ private fun scanNetwork(
                 "${parts[0]}.${parts[1]}.${parts[2]}.255"
             )
 
-            val magic = byteArrayOf(
-                0x00, 0xFF.toByte(), 0xFF.toByte(), 0x00,
-                0xFE.toByte(), 0xFE.toByte(), 0xFE.toByte(),
-                0xFE.toByte(), 0xFD.toByte(), 0xFD.toByte(),
-                0xFD.toByte(), 0xFD.toByte(),
-                0x12, 0x34, 0x56, 0x78
+            val ping = byteArrayOf(
+                0x01, 0x00, 0x00, 0x00,
+                0x00, 0x00, 0x00, 0x00
             )
-
-            val ping = ByteBuffer.allocate(33)
-                .put(0x01)
-                .putLong(System.currentTimeMillis())
-                .put(magic)
-                .putLong(System.nanoTime())
-                .array()
 
             DatagramSocket().use { socket ->
                 socket.broadcast = true
-                socket.soTimeout = 700
+                socket.soTimeout = 1200
 
-                for (port in listOf(19132, 19133)) {
-                    val packet = DatagramPacket(
-                        ping,
-                        ping.size,
-                        broadcast,
-                        port
+                val packet = DatagramPacket(
+                    ping,
+                    ping.size,
+                    broadcast,
+                    19132
+                )
+
+                socket.send(packet)
+
+                val buffer = ByteArray(2048)
+                val response = DatagramPacket(buffer, buffer.size)
+
+                try {
+                    socket.receive(response)
+                    return@withContext (
+                        "UDP-respons van ${response.address.hostAddress}"
                     )
-
-                    socket.send(packet)
-
-                    val buffer = ByteArray(2048)
-                    val response = DatagramPacket(
-                        buffer,
-                        buffer.size
+                } catch (_: Exception) {
+                    return@withContext (
+                        "Geen Bedrock-respons ontvangen. " +
+                        "Controleer of beide apparaten op hetzelfde netwerk zitten."
                     )
-
-                    try {
-                        socket.receive(response)
-
-                        if (response.length > 0) {
-                            found.add(
-                                "${response.address.hostAddress} reageert op UDP $port"
-                            )
-                        }
-                    } catch (_: Exception) {
-                    }
                 }
             }
-
-            val message = if (found.isEmpty()) {
-                "Geen Bedrock-respons gevonden. Controleer of je PS5 en telefoon op hetzelfde wifi-netwerk zitten."
-            } else {
-                found.joinToString("\n")
-            }
-
-            runOnUiThread {
-                onResult(message)
-            }
-
         } catch (e: Exception) {
-            runOnUiThread {
-                onResult("Scannerfout: ${e.message}")
-            }
+            "Scannerfout: ${e.message}"
         }
     }
-}
