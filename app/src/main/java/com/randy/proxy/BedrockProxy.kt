@@ -6,12 +6,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -21,92 +23,137 @@ class BedrockProxy(
     private val targetPort: Int = 19132,
     private val onStatus: (String) -> Unit = {}
 ) {
-    private val running = AtomicBoolean(false)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val clients = ConcurrentHashMap<String, InetSocketAddress>()
+    private data class ClientSession(
+        val socket: DatagramSocket
+    )
 
-    private var listenSocket: DatagramSocket? = null
-    private var upstreamSocket: DatagramSocket? = null
+    private val running = AtomicBoolean(false)
+
+    private val sessions =
+        ConcurrentHashMap<InetSocketAddress, ClientSession>()
+
+    private var scope: CoroutineScope? = null
+    private var listener: DatagramSocket? = null
 
     fun start() {
         if (!running.compareAndSet(false, true)) return
 
-        scope.launch {
+        val newScope = CoroutineScope(
+            SupervisorJob() + Dispatchers.IO
+        )
+        scope = newScope
+
+        newScope.launch {
             try {
                 val target = InetAddress.getByName(targetHost)
 
-                listenSocket = DatagramSocket(listenPort).apply {
+                val serverSocket = DatagramSocket(listenPort).apply {
                     soTimeout = 1000
                 }
 
-                upstreamSocket = DatagramSocket().apply {
-                    soTimeout = 1000
-                }
+                listener = serverSocket
 
-                onStatus("UDP proxy actief op poort $listenPort")
+                onStatus("UDP RELAY ACTIEF")
 
-                val buffer = ByteArray(4096)
+                val buffer = ByteArray(8192)
 
-                while (running.get()) {
+                while (running.get() && isActive) {
                     try {
-                        val packet = DatagramPacket(buffer, buffer.size)
-                        listenSocket?.receive(packet)
-
-                        val client = InetSocketAddress(
-                            packet.address,
-                            packet.port
+                        val packet = DatagramPacket(
+                            buffer,
+                            buffer.size
                         )
 
-                        clients[client.toString()] = client
+                        serverSocket.receive(packet)
+
+                        val client = packet.socketAddress
+                            as InetSocketAddress
+
+                        val session = sessions.computeIfAbsent(client) {
+                            val socket = DatagramSocket().apply {
+                                soTimeout = 1000
+                            }
+
+                            val newSession = ClientSession(socket)
+
+                            newScope.launch {
+                                receiveResponses(
+                                    socket,
+                                    serverSocket,
+                                    client
+                                )
+                            }
+
+                            newSession
+                        }
+
+                        val data = packet.data.copyOfRange(
+                            packet.offset,
+                            packet.offset + packet.length
+                        )
 
                         val outgoing = DatagramPacket(
-                            packet.data.copyOfRange(
-                                packet.offset,
-                                packet.offset + packet.length
-                            ),
-                            packet.length,
+                            data,
+                            data.size,
                             target,
                             targetPort
                         )
 
-                        upstreamSocket?.send(outgoing)
-                    } catch (_: java.net.SocketTimeoutException) {
-                        // Continue checking whether the proxy is running.
+                        session.socket.send(outgoing)
+
+                    } catch (_: SocketTimeoutException) {
+                        // Keep listening.
                     }
                 }
+
             } catch (e: Exception) {
-                onStatus("Proxyfout: ${e.message}")
+                if (running.get()) {
+                    onStatus("PROXY ERROR: ${e.message}")
+                }
+            } finally {
                 stop()
             }
         }
+    }
 
-        scope.launch {
-            val buffer = ByteArray(4096)
+    private fun receiveResponses(
+        upstream: DatagramSocket,
+        serverSocket: DatagramSocket,
+        client: InetSocketAddress
+    ) {
+        val buffer = ByteArray(8192)
 
-            while (running.get()) {
-                try {
-                    val packet = DatagramPacket(buffer, buffer.size)
-                    upstreamSocket?.receive(packet)
+        while (running.get() && !upstream.isClosed) {
+            try {
+                val response = DatagramPacket(
+                    buffer,
+                    buffer.size
+                )
 
-                    val client = clients.values.firstOrNull()
-                        ?: continue
+                upstream.receive(response)
 
-                    val response = DatagramPacket(
-                        packet.data.copyOfRange(
-                            packet.offset,
-                            packet.offset + packet.length
-                        ),
-                        packet.length,
-                        client.address,
-                        client.port
-                    )
+                val data = response.data.copyOfRange(
+                    response.offset,
+                    response.offset + response.length
+                )
 
-                    listenSocket?.send(response)
-                } catch (_: java.net.SocketTimeoutException) {
-                    // No response yet.
-                } catch (_: SocketException) {
-                    break
+                val outgoing = DatagramPacket(
+                    data,
+                    data.size,
+                    client
+                )
+
+                serverSocket.send(outgoing)
+
+            } catch (_: SocketTimeoutException) {
+                // Continue waiting.
+            } catch (_: SocketException) {
+                break
+            } catch (e: Exception) {
+                if (running.get()) {
+                    onStatus("RESPONSE ERROR: ${e.message}")
                 }
+                break
             }
         }
     }
@@ -114,13 +161,18 @@ class BedrockProxy(
     fun stop() {
         if (!running.getAndSet(false)) return
 
-        listenSocket?.close()
-        upstreamSocket?.close()
+        listener?.close()
+        listener = null
 
-        listenSocket = null
-        upstreamSocket = null
-        clients.clear()
+        sessions.values.forEach {
+            it.socket.close()
+        }
 
-        onStatus("Proxy gestopt")
+        sessions.clear()
+
+        scope?.cancel()
+        scope = null
+
+        onStatus("PROXY OFFLINE")
     }
 }
