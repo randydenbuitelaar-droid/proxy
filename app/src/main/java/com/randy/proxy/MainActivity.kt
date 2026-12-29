@@ -24,10 +24,8 @@ private val White = Color(0xFFF5F5F5)
 private val Grey = Color(0xFF999999)
 
 class MainActivity : ComponentActivity() {
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         setContent {
             RBClientApp()
         }
@@ -36,11 +34,23 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun RBClientApp() {
-    var running by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("PROXY OFFLINE") }
+    var proxyRunning by remember { mutableStateOf(false) }
+    var discoveryRunning by remember { mutableStateOf(false) }
+
+    var proxyStatus by remember { mutableStateOf("PROXY OFFLINE") }
+    var discoveryStatus by remember { mutableStateOf("DISCOVERY OFFLINE") }
+
     var server by remember { mutableStateOf("mco.lbsg.net") }
 
     var proxy by remember { mutableStateOf<BedrockProxy?>(null) }
+    var discovery by remember { mutableStateOf<BedrockDiscovery?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            proxy?.stop()
+            discovery?.stop()
+        }
+    }
 
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -63,7 +73,7 @@ fun RBClientApp() {
                 )
                 .padding(22.dp)
         ) {
-            Spacer(Modifier.height(25.dp))
+            Spacer(Modifier.height(20.dp))
 
             Text(
                 "RB CLIENT",
@@ -80,39 +90,7 @@ fun RBClientApp() {
                 letterSpacing = 2.sp
             )
 
-            Spacer(Modifier.height(35.dp))
-
-            Text(
-                "PROXY CONTROL",
-                color = White,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            Spacer(Modifier.height(15.dp))
-
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = Color(0xFF171113)
-                ),
-                shape = RoundedCornerShape(15.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.padding(18.dp)) {
-                    Text("STATUS", color = Grey, fontSize = 11.sp)
-
-                    Spacer(Modifier.height(8.dp))
-
-                    Text(
-                        status,
-                        color = if (running) BrightRed else Grey,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(28.dp))
 
             Text(
                 "SERVER",
@@ -120,14 +98,12 @@ fun RBClientApp() {
                 fontSize = 11.sp
             )
 
-            Spacer(Modifier.height(7.dp))
-
             OutlinedTextField(
                 value = server,
                 onValueChange = { server = it },
-                modifier = Modifier.fillMaxWidth(),
+                enabled = !proxyRunning,
                 singleLine = true,
-                enabled = !running,
+                modifier = Modifier.fillMaxWidth(),
                 label = { Text("Bedrock server") },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = White,
@@ -137,67 +113,103 @@ fun RBClientApp() {
                 )
             )
 
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(20.dp))
+
+            StatusCard("PROXY STATUS", proxyStatus)
+
+            Spacer(Modifier.height(10.dp))
 
             Button(
                 onClick = {
-                    if (!running) {
+                    if (!proxyRunning) {
                         val newProxy = BedrockProxy(
                             listenPort = 19132,
                             targetHost = server.trim(),
                             targetPort = 19132
-                        ) { message ->
-                            status = message
+                        ) {
+                            proxyStatus = it
                         }
 
                         proxy = newProxy
                         newProxy.start()
-
-                        running = true
-                        status = "UDP PROXY GESTART"
+                        proxyRunning = true
+                        proxyStatus = "UDP RELAY STARTING"
                     } else {
                         proxy?.stop()
                         proxy = null
-                        running = false
-                        status = "PROXY OFFLINE"
+                        proxyRunning = false
+                        proxyStatus = "PROXY OFFLINE"
                     }
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(55.dp),
+                    .height(52.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (running) Color(0xFF333333) else Red
-                ),
-                shape = RoundedCornerShape(12.dp)
+                    containerColor = if (proxyRunning) Color.DarkGray else Red
+                )
             ) {
                 Text(
-                    if (running) "STOP PROXY" else "START PROXY",
+                    if (proxyRunning) "STOP PROXY" else "START PROXY",
                     color = White,
                     fontWeight = FontWeight.Bold
                 )
             }
 
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(20.dp))
+
+            StatusCard("LAN DISCOVERY", discoveryStatus)
+
+            Spacer(Modifier.height(10.dp))
+
+            Button(
+                onClick = {
+                    if (!discoveryRunning) {
+                        val newDiscovery = BedrockDiscovery(
+                            port = 19132
+                        ) {
+                            discoveryStatus = it
+                        }
+
+                        discovery = newDiscovery
+                        newDiscovery.start()
+                        discoveryRunning = true
+                        discoveryStatus = "DISCOVERY STARTING"
+                    } else {
+                        discovery?.stop()
+                        discovery = null
+                        discoveryRunning = false
+                        discoveryStatus = "DISCOVERY OFFLINE"
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (discoveryRunning) Color.DarkGray else Red
+                )
+            ) {
+                Text(
+                    if (discoveryRunning) "STOP DISCOVERY" else "START DISCOVERY",
+                    color = White,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Spacer(Modifier.height(20.dp))
 
             Card(
+                modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(
                     containerColor = Color(0xFF171113)
                 ),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(12.dp)
             ) {
-                Column(Modifier.padding(17.dp)) {
-                    Text(
-                        "NETWORK",
-                        color = BrightRed,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Spacer(Modifier.height(10.dp))
-
+                Column(Modifier.padding(16.dp)) {
+                    Text("NETWORK INFO", color = BrightRed, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
                     Text("Local port: 19132", color = White)
                     Text("Target: $server:19132", color = White)
-                    Text("Mode: UDP forwarding test", color = Grey)
+                    Text("Protocol: UDP test relay", color = Grey)
                 }
             }
 
@@ -208,6 +220,28 @@ fun RBClientApp() {
                 color = Grey,
                 fontSize = 9.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally)
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatusCard(title: String, status: String) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = Color(0xFF171113)
+        ),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(title, color = Grey, fontSize = 11.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                status,
+                color = BrightRed,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp
             )
         }
     }
